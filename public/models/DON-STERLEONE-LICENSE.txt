@@ -19,10 +19,20 @@ then cleaned up, scaled, textured and checked in Blender. The skeleton,
 skinning, and the walk and run clips were added with Meshy Auto-Rig.
 
 What this game changed
-----------------------
-The base-color texture was recolored for Don Sterleone: black three-piece
-suit, black tie, black shoes, and slicked grey hair and beard. The mesh was
-simplified for the web. Idle is derived from the walk clip. Sunglasses, the
-white pocket square, the watch chain, and the dress-shoe covers are meshes
-parented to the rig in src/game/meshes.ts. Those additions are original to
-this repository and may be used with the game.
+---------------------
+The look follows the Don Sterleone character sheet: black three-piece suit,
+white shirt, black tie, black wayfarer sunglasses, slicked charcoal hair going
+silver at the temples, and a full salt-and-pepper beard. No whistle, no chain.
+
+The base-color texture was repainted to match: charcoal hair with silver temples,
+dark brows, a full salt-and-pepper beard (lightest at the chin) with a darker
+moustache, a black tie, black buttons and shoes, and a clean black suit (the
+pocket-square patch and stray light flecks were removed). The suit, tie and shoes
+were made matte in the roughness texture. The mesh was simplified for the web.
+
+Idle is derived from the walk clip. The sunglasses are meshes parented to the
+head in src/game/meshes.ts; the stance he takes when he owns the room and his
+idle glances are layered on in code. Those additions are original to this
+repository and may be used with the game.
+
+The face is still the base asset's generic face, not a likeness of a real person.

@@ -206,79 +206,76 @@ type DonRig = {
   actions: Record<"idle" | "walk" | "run", THREE.AnimationAction>;
   current: "idle" | "walk" | "run";
   lastT: number | null;
+  // 0..1, eased toward 1 while Don owns the room.
+  own: number;
+  head: THREE.Object3D | null;
+  chest: THREE.Object3D | null;
+  // The clip's pose for head and chest, before Don's offsets were layered on.
+  headBase: THREE.Quaternion;
+  chestBase: THREE.Quaternion;
 };
+
+// Wayfarer lens outline in metres, centred on the eye, wearer's right lens.
+function wayfarerLens() {
+  const sh = new THREE.Shape();
+  sh.moveTo(-0.026, 0.019);
+  sh.lineTo(0.026, 0.019);
+  sh.quadraticCurveTo(0.029, 0.019, 0.027, 0);
+  sh.quadraticCurveTo(0.024, -0.02, 0.004, -0.021);
+  sh.lineTo(-0.02, -0.019);
+  sh.quadraticCurveTo(-0.028, -0.016, -0.028, 0.004);
+  sh.quadraticCurveTo(-0.029, 0.019, -0.026, 0.019);
+  return sh;
+}
 
 function dressDon(model: THREE.Object3D) {
   const frame = new THREE.MeshStandardMaterial({
-    color: 0x0c0c0e,
-    metalness: 0.84,
-    roughness: 0.2,
+    color: 0x0b0b0c,
+    metalness: 0.35,
+    roughness: 0.32,
   });
   const lens = new THREE.MeshStandardMaterial({
-    color: 0x05060a,
-    metalness: 0.55,
-    roughness: 0.04,
+    color: 0x07080b,
+    metalness: 0.6,
+    roughness: 0.06,
   });
   const head = model.getObjectByName("Head");
   if (head) {
-    // Head bone: +X is stage-left, +Y points out of the face, +Z points down.
+    // Built in metres in the model's own frame (y up, face toward +z), then placed
+    // on the head bone. The bone is tilted and works in centimetres, so its pose is
+    // undone here rather than hand-tuning offsets in bone space.
+    model.updateMatrixWorld(true);
     const glasses = new THREE.Group();
     glasses.name = "sunglasses";
-    // Head bone: +Y up, +Z out of the face, +X to the character's left.
-    glasses.position.set(0, 10.1, 11.2);
-    const lensL = new THREE.Mesh(new THREE.BoxGeometry(5.3, 2.9, 0.4), lens);
-    lensL.position.x = -3.05;
-    const lensR = lensL.clone();
-    lensR.position.x = 3.05;
-    const brow = new THREE.Mesh(new THREE.BoxGeometry(11.6, 0.32, 0.45), frame);
-    brow.position.y = 1.5;
-    const bridge = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.32, 0.4), frame);
-    const lower = new THREE.Mesh(new THREE.BoxGeometry(11.2, 0.28, 0.4), frame);
-    lower.position.y = -1.45;
-    glasses.add(lensL, lensR, brow, bridge, lower);
+    const lensGeo = new THREE.ExtrudeGeometry(wayfarerLens(), { depth: 0.0025, bevelEnabled: false });
     for (const side of [-1, 1]) {
-      const temple = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.28, 6.2), frame);
-      temple.position.set(side * 5.55, 0.85, -2.8);
-      glasses.add(temple);
+      const l = new THREE.Mesh(lensGeo, lens);
+      l.scale.x = side;
+      l.position.set(side * 0.0335, 0, 0);
+      l.rotation.y = side * 0.12;
+      const rim = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.0065, 0.006), frame);
+      rim.position.set(side * 0.0335, 0.0185, 0.001);
+      rim.rotation.y = side * 0.12;
+      const hinge = new THREE.Mesh(new THREE.BoxGeometry(0.008, 0.009, 0.008), frame);
+      hinge.position.set(side * 0.064, 0.014, -0.002);
+      const arm = new THREE.Mesh(new THREE.BoxGeometry(0.004, 0.006, 0.11), frame);
+      arm.position.set(side * 0.068, 0.012, -0.055);
+      arm.rotation.y = -side * 0.06;
+      glasses.add(l, rim, hinge, arm);
     }
+    const bridge = new THREE.Mesh(new THREE.BoxGeometry(0.012, 0.004, 0.004), frame);
+    bridge.position.set(0, 0.011, 0.002);
+    glasses.add(bridge);
+    // Lens centre: eye height, just off the brow (model space, metres).
+    const at = head.worldToLocal(new THREE.Vector3(0, 1.666, 0.112));
+    glasses.position.copy(at);
+    const q = new THREE.Quaternion();
+    head.getWorldQuaternion(q);
+    glasses.quaternion.copy(q.invert());
+    const sc = new THREE.Vector3();
+    head.getWorldScale(sc);
+    glasses.scale.setScalar(1 / sc.x);
     head.add(glasses);
-  }
-
-  const leather = new THREE.MeshStandardMaterial({
-    color: 0x070708,
-    metalness: 0.42,
-    roughness: 0.28,
-  });
-  for (const name of ["LeftFoot", "RightFoot"]) {
-    const foot = model.getObjectByName(name);
-    if (!foot) continue;
-    // Foot bone: +Y runs to the toe, +Z points at the ground.
-    const shoe = new THREE.Mesh(new THREE.BoxGeometry(8.6, 24, 5.4), leather);
-    shoe.name = `${name}-shoe`;
-    shoe.position.set(0, 9.5, 2.4);
-    foot.add(shoe);
-  }
-
-  const spine = model.getObjectByName("Spine");
-  if (spine) {
-    const cloth = new THREE.MeshStandardMaterial({ color: 0xf4f1ea, roughness: 0.68 });
-    const square = new THREE.Mesh(new THREE.BoxGeometry(3.6, 0.7, 3.1), cloth);
-    square.name = "pocketSquare";
-    square.position.set(8.5, 1.2, 7.4);
-    spine.add(square);
-    const gold = new THREE.MeshStandardMaterial({
-      color: 0xc6a15a,
-      metalness: 0.92,
-      roughness: 0.28,
-    });
-    const chain = new THREE.Group();
-    chain.name = "watchChain";
-    for (let i = 0; i < 6; i++) {
-      const link = new THREE.Mesh(new THREE.SphereGeometry(0.38, 8, 6), gold);
-      link.position.set(3.2 + i * 0.95, -0.4, 5.2 + i * 0.55);
-      chain.add(link);
-    }
-    spine.add(chain);
   }
 }
 
@@ -389,7 +386,18 @@ function makeDon() {
         run: mixer.clipAction(run),
       };
       actions.idle.play();
-      const rig: DonRig = { ready: true, mixer, actions, current: "idle", lastT: null };
+      const rig: DonRig = {
+        ready: true,
+        mixer,
+        actions,
+        current: "idle",
+        lastT: null,
+        own: 0,
+        head: model.getObjectByName("Head") ?? null,
+        chest: model.getObjectByName("Spine01") ?? null,
+        headBase: (model.getObjectByName("Head")?.quaternion ?? new THREE.Quaternion()).clone(),
+        chestBase: (model.getObjectByName("Spine01")?.quaternion ?? new THREE.Quaternion()).clone(),
+      };
       root.userData.don = rig;
     },
     undefined,
@@ -600,6 +608,34 @@ export function makePost() {
   return g;
 }
 
+const X_AXIS = new THREE.Vector3(1, 0, 0);
+const Y_AXIS = new THREE.Vector3(0, 1, 0);
+
+// Don's presence, layered on top of the clip each frame. Head/Spine01 local X tips
+// forward and local Y turns the head. The mixer only writes a bone when the clip's
+// value changes, and idle holds the head still, so stepDon restores the clip pose
+// before each update; otherwise these offsets would pile up frame after frame.
+function standDon(rig: DonRig, t: number, dt: number, owning: boolean) {
+  if (rig.head) rig.headBase.copy(rig.head.quaternion);
+  if (rig.chest) rig.chestBase.copy(rig.chest.quaternion);
+  rig.own += ((owning ? 1 : 0) - rig.own) * (1 - Math.exp(-3 * dt));
+  const own = rig.own;
+  const still = rig.current === "idle" ? 1 : 0;
+  if (rig.chest) {
+    // Chest out when he owns the room; a slow turn that leads the head.
+    rig.chest.rotateOnAxis(X_AXIS, -0.07 * own);
+    rig.chest.rotateOnAxis(Y_AXIS, Math.sin(t * 0.55) * 0.1 * own);
+  }
+  if (rig.head) {
+    // Chin up and a slow scan of the room while owning it.
+    rig.head.rotateOnAxis(X_AXIS, -0.13 * own);
+    const scan = Math.sin(t * 0.55) * 0.32 * own;
+    // Standing still, an unhurried glance now and then.
+    const glance = Math.sin(t * 0.37) * Math.sin(t * 0.11) * 0.22 * still * (1 - own);
+    rig.head.rotateOnAxis(Y_AXIS, scan + glance);
+  }
+}
+
 function stepDon(
   mesh: THREE.Group,
   t: number,
@@ -629,7 +665,10 @@ function stepDon(
   let dt = prev == null ? 1 / 60 : t - prev;
   if (!(dt > 0)) dt = 1 / 60;
   else if (dt > 0.05) dt = 0.05;
+  if (rig.head) rig.head.quaternion.copy(rig.headBase);
+  if (rig.chest) rig.chest.quaternion.copy(rig.chestBase);
   rig.mixer.update(dt);
+  standDon(rig, t, dt, mode === "own");
 }
 
 export function animatePerson(
